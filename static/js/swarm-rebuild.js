@@ -238,6 +238,7 @@
         lastFrameTime: 0,
         lastScrollY: 0,
         scrollBurstCooldown: 0,
+        lastGuideTime: 0,
         tourScrolling: false,
         tourPendingScroll: false,
         autoCloseTimer: null,
@@ -382,7 +383,7 @@
 
             this.createStageLayers();
             this.extractBlueprintAndWipe();
-            this.spawnInitialCursors(6);
+            this.spawnInitialCursors(4);
             this.renderHud();
 
             this.audio.click(false);
@@ -619,42 +620,46 @@
                     (tag === 'DIV' && el.parentElement && el.parentElement.tagName === 'MAIN' && rect.width >= vw * 0.85 && rect.height >= vh * 0.6);
 
                 if (!isRootSection && hasVisibleChrome(el, cs)) {
-                    const parentKey = el.parentElement;
-                    const prevSiblingBox = parentKey ? lastBoxByParent.get(parentKey) : null;
-                    let duplicateOf = null;
-                    if (
-                        prevSiblingBox &&
-                        Math.abs(rect.width - prevSiblingBox.width) < 32 &&
-                        Math.abs(rect.height - prevSiblingBox.height) < 36 &&
-                        rect.width >= 60 &&
-                        rect.height >= 40
-                    ) {
-                        duplicateOf = prevSiblingBox;
-                    }
+                    // Suppress redundant wireframe box-drags for micro badges/dots inside an already-drawn card
+                    const isMicroInsideBox = Boolean(nearestParentBox) && rect.width < 110 && rect.height < 34;
+                    if (!isMicroInsideBox) {
+                        const parentKey = el.parentElement;
+                        const prevSiblingBox = parentKey ? lastBoxByParent.get(parentKey) : null;
+                        let duplicateOf = null;
+                        if (
+                            prevSiblingBox &&
+                            Math.abs(rect.width - prevSiblingBox.width) < 32 &&
+                            Math.abs(rect.height - prevSiblingBox.height) < 36 &&
+                            rect.width >= 60 &&
+                            rect.height >= 40
+                        ) {
+                            duplicateOf = prevSiblingBox;
+                        }
 
-                    const boxTask = {
-                        id: idCounter++,
-                        kind: 'box',
-                        el,
-                        parentBox: nearestParentBox,
-                        top: docTop,
-                        left: docLeft,
-                        width: rect.width,
-                        height: rect.height,
-                        borderRadius: cs.borderRadius,
-                        isFixed: isStickyOrFixed(el),
-                        duplicateOf,
-                        assigned: false,
-                        done: false
-                    };
-                    collectedBoxes.push(boxTask);
-                    if (parentKey) lastBoxByParent.set(parentKey, boxTask);
-                    boxTaskForChildren = boxTask;
+                        const boxTask = {
+                            id: idCounter++,
+                            kind: 'box',
+                            el,
+                            parentBox: nearestParentBox,
+                            top: docTop,
+                            left: docLeft,
+                            width: rect.width,
+                            height: rect.height,
+                            borderRadius: cs.borderRadius,
+                            isFixed: isStickyOrFixed(el),
+                            duplicateOf,
+                            assigned: false,
+                            done: false
+                        };
+                        collectedBoxes.push(boxTask);
+                        if (parentKey) lastBoxByParent.set(parentKey, boxTask);
+                        boxTaskForChildren = boxTask;
 
-                    if (tag === 'A' || tag === 'BUTTON' || cs.display === 'inline-flex' || cs.display === 'inline-block') {
-                        lockCandidates.push({ el, width: rect.width, height: rect.height, lockWidth: true });
-                    } else if (cs.display !== 'inline') {
-                        lockCandidates.push({ el, width: rect.width, height: rect.height, lockWidth: false });
+                        if (tag === 'A' || tag === 'BUTTON' || cs.display === 'inline-flex' || cs.display === 'inline-block') {
+                            lockCandidates.push({ el, width: rect.width, height: rect.height, lockWidth: true });
+                        } else if (cs.display !== 'inline') {
+                            lockCandidates.push({ el, width: rect.width, height: rect.height, lockWidth: false });
+                        }
                     }
                 }
 
@@ -764,31 +769,31 @@
         // ---------------------------------------------------------------------
         spawnInitialCursors(count) {
             const vw = window.innerWidth;
-            const vh = window.innerHeight;
             const sx = window.scrollX;
             const sy = window.scrollY;
 
-            const n = Math.min(vw < 640 ? 4 : count, CURSOR_ROSTER.length);
+            const n = Math.min(vw < 640 ? 3 : count, 5);
             for (let i = 0; i < n; i++) {
+                // Start cleanly clustered near top-left edge so the swarm sweeps down harmoniously
                 this.createCursorAgent(
                     i,
-                    sx + vw * 0.5 + (Math.random() - 0.5) * 160,
-                    sy + vh * 0.42 + (Math.random() - 0.5) * 120
+                    sx + 70 + i * 38,
+                    sy + 26 + (i % 2) * 14
                 );
             }
         },
 
         recruitExtraCursors(addCount) {
-            if (!this.stageEl || this.cursors.length >= CURSOR_ROSTER.length) return;
+            if (!this.stageEl || this.cursors.length >= 5) return;
             const sx = window.scrollX;
             const sy = window.scrollY;
             const vw = window.innerWidth;
             const vh = window.innerHeight;
 
-            for (let k = 0; k < addCount && this.cursors.length < CURSOR_ROSTER.length; k++) {
+            for (let k = 0; k < addCount && this.cursors.length < 5; k++) {
                 const idx = this.cursors.length;
-                const startX = sx + (k % 2 === 0 ? vw * 0.15 : vw * 0.85);
-                const startY = sy + vh + 30;
+                const startX = sx + vw * 0.35 + k * 45;
+                const startY = sy + vh + 24;
                 this.createCursorAgent(idx, startX, startY);
             }
             this.updateHud();
@@ -878,8 +883,9 @@
             const viewTop = sy - 100;
             const viewBottom = sy + vh + 140;
 
-            let best = null;
-            let bestScore = Infinity;
+            // Find top-most horizontal frontier row so cursors sweep cleanly top-down instead of scattering
+            const candidates = [];
+            let minTop = Infinity;
 
             for (const t of this.tasks) {
                 if (t.assigned || t.done || !this.isTaskUnlocked(t)) continue;
@@ -887,12 +893,24 @@
                 const bottom = lr.top + lr.height;
                 if (bottom < viewTop || lr.top > viewBottom) continue;
 
-                const dist = Math.hypot(lr.left - cursor.x, lr.top - cursor.y);
-                const verticalBias = (lr.top - sy) * 1.4;
-                const score = verticalBias + dist * 0.35;
+                candidates.push({ task: t, lr });
+                if (lr.top < minTop) minTop = lr.top;
+            }
+
+            if (!candidates.length) return null;
+
+            const frontierMaxTop = minTop + 110;
+            let best = null;
+            let bestScore = Infinity;
+
+            for (const c of candidates) {
+                if (c.lr.top > frontierMaxTop) continue;
+                const dist = Math.hypot(c.lr.left - cursor.x, c.lr.top - cursor.y);
+                const rowBias = (c.lr.top - minTop) * 2.1;
+                const score = rowBias + c.lr.left * 0.25 + dist * 0.3;
                 if (score < bestScore) {
                     bestScore = score;
-                    best = t;
+                    best = c.task;
                 }
             }
             return best;
@@ -929,6 +947,10 @@
 
         flashAlignmentGuides(vx, vy) {
             if (!this.stageEl) return;
+            const now = performance.now();
+            if (now - this.lastGuideTime < 260) return;
+            this.lastGuideTime = now;
+
             const gh = document.createElement('div');
             gh.className = 'swarm-guide-h';
             gh.style.top = `${Math.round(vy)}px`;
@@ -942,7 +964,7 @@
             setTimeout(() => {
                 gh.remove();
                 gv.remove();
-            }, 360);
+            }, 300);
         },
 
         smoothScrollTo(targetY, durationMs, onDone) {
@@ -1085,21 +1107,21 @@
                     cursor.targetY = coords.y;
 
                     if (picked.kind === 'box' && picked.duplicateOf) {
-                        this.setCursorTool(cursor, '⌥ Drag');
-                    } else if (picked.kind === 'text') {
-                        this.setCursorTool(cursor, 'Type');
-                    } else if (picked.kind === 'media') {
-                        this.setCursorTool(cursor, 'Pen');
+                        this.setCursorTool(cursor, '⌥');
                     } else {
-                        this.setCursorTool(cursor, 'Frame');
+                        this.setCursorTool(cursor, '');
                     }
                 } else {
                     this.setCursorTool(cursor, '');
-                    const seed = cursor.spec.name.charCodeAt(0);
-                    const idleTargetX = window.scrollX + window.innerWidth * 0.5 + Math.cos(performance.now() * 0.001 + seed) * 140;
-                    const idleTargetY = window.scrollY + window.innerHeight * 0.45 + Math.sin(performance.now() * 0.0013 + seed) * 90;
-                    cursor.x += (idleTargetX - cursor.x) * 0.045;
-                    cursor.y += (idleTargetY - cursor.y) * 0.045;
+                    // Calm tight formation gliding near the active horizon
+                    const idx = this.cursors.indexOf(cursor);
+                    const total = Math.max(1, this.cursors.length);
+                    const spread = (idx - (total - 1) / 2) * 34;
+                    const drift = Math.sin(performance.now() * 0.0018 + idx) * 8;
+                    const restX = window.scrollX + window.innerWidth * 0.5 + spread + drift;
+                    const restY = window.scrollY + window.innerHeight * 0.52 + Math.abs(spread) * 0.15;
+                    cursor.x += (restX - cursor.x) * 0.06;
+                    cursor.y += (restY - cursor.y) * 0.06;
                 }
                 return;
             }
@@ -1136,13 +1158,14 @@
                         cursor.state = 'dragging';
                         cursor.dragT = 0;
 
+                        const isLargeFrame = lr.width >= 150 && lr.height >= 64;
                         const isTiny = lr.width < 36 || lr.height < 22;
                         if (task.kind === 'box' && task.duplicateOf) {
-                            cursor.dragDuration = 320;
+                            cursor.dragDuration = 290;
                         } else if (isTiny) {
-                            cursor.dragDuration = 95;
+                            cursor.dragDuration = 85;
                         } else {
-                            cursor.dragDuration = task.kind === 'media' ? 230 : Math.max(230, Math.min(460, (lr.width + lr.height) * 0.4));
+                            cursor.dragDuration = task.kind === 'media' ? 200 : Math.max(210, Math.min(400, (lr.width + lr.height) * 0.35));
                         }
 
                         const ghost = document.createElement('div');
@@ -1152,13 +1175,20 @@
                         ghost.style.setProperty('--swarm-fill-strong', cursor.spec.fillStrong);
                         ghost.style.setProperty('--swarm-glow', cursor.spec.glow);
 
-                        if (!isTiny) {
+                        if (isLargeFrame) {
                             ghost.innerHTML = `
                                 <span class="swarm-handle tl"></span>
                                 <span class="swarm-handle tr"></span>
                                 <span class="swarm-handle bl"></span>
                                 <span class="swarm-handle br"></span>
                                 <span class="swarm-dim-badge">${Math.round(lr.width)} × ${Math.round(lr.height)}</span>
+                            `;
+                        } else if (!isTiny) {
+                            ghost.innerHTML = `
+                                <span class="swarm-handle tl"></span>
+                                <span class="swarm-handle tr"></span>
+                                <span class="swarm-handle bl"></span>
+                                <span class="swarm-handle br"></span>
                             `;
                         }
                         this.stageEl.appendChild(ghost);
@@ -1216,7 +1246,7 @@
                         cursor.dimBadgeEl = null;
                     }
 
-                    if (lr.width > 50 && lr.height > 24) {
+                    if (lr.width >= 160 && lr.height >= 70) {
                         this.flashAlignmentGuides(lr.left - window.scrollX, lr.top - window.scrollY);
                     }
 
