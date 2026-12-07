@@ -1,6 +1,6 @@
 /* ==========================================================================
-   SWARM REBUILD ENGINE - CLEAN FIGMA CHOREOGRAPHY STYLESHEET
-   Minimalist hairlines, calm flocking cursors, localized alignment guides
+   SWARM REBUILD ENGINE - 120Hz SMOOTH FIGMA CHOREOGRAPHY STYLESHEET
+   Compositor-friendly transforms, smooth fades, minimalist hairlines
    ========================================================================== */
 
 #swarm-drafting-grid {
@@ -16,7 +16,8 @@
         linear-gradient(to bottom, rgba(99, 102, 241, 0.075) 1px, transparent 1px);
     background-size: 28px 28px, 28px 28px, 140px 140px, 140px 140px;
     opacity: 0;
-    transition: opacity 0.3s ease;
+    will-change: opacity;
+    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #swarm-drafting-grid.active {
@@ -29,17 +30,19 @@
     pointer-events: none;
     z-index: 9990;
     overflow: hidden;
-    contain: layout style;
+    contain: strict;
 }
 
 /* Crisp Figma hairline selection frame */
 .swarm-ghost-box {
     position: fixed;
+    top: 0;
+    left: 0;
     pointer-events: none;
     border: 1px solid var(--swarm-color, #38bdf8);
     background: var(--swarm-fill, rgba(56, 189, 248, 0.035));
     box-sizing: border-box;
-    will-change: left, top, width, height;
+    will-change: transform, width, height;
 }
 
 .swarm-ghost-box.is-media {
@@ -85,7 +88,8 @@
     position: fixed;
     pointer-events: none;
     z-index: 9989;
-    animation: swarmGuideFlash 0.28s ease-out forwards;
+    will-change: opacity;
+    animation: swarmGuideFlash 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .swarm-guide-h {
@@ -111,12 +115,15 @@
 /* Blinking typing caret */
 .swarm-caret {
     position: fixed;
+    top: 0;
+    left: 0;
     width: 2px;
     background: var(--swarm-color, #38bdf8);
     box-shadow: 0 0 6px var(--swarm-color, #38bdf8);
     border-radius: 1px;
     pointer-events: none;
     z-index: 9992;
+    will-change: transform, height;
     animation: swarmCaretBlink 0.5s steps(2) infinite;
 }
 
@@ -127,25 +134,25 @@
 
 /* Opacity-only reveal fade (safe for sticky navbars and fixed contexts) */
 @keyframes swarmRevealOpacity {
-    0% { opacity: 0.1; }
+    0% { opacity: 0.08; }
     100% { opacity: 1; }
 }
 
 .swarm-revealed-fade {
-    animation: swarmRevealOpacity 0.16s ease-out;
+    animation: swarmRevealOpacity 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Sleek multiplayer cursor */
+/* Sleek 120Hz GPU-accelerated multiplayer cursor */
 .swarm-cursor {
     position: fixed;
     top: 0;
     left: 0;
     pointer-events: none;
     z-index: 9995;
-    will-change: transform;
+    will-change: transform, opacity;
     display: flex;
     align-items: flex-start;
-    transition: opacity 0.28s ease;
+    transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .swarm-cursor-arrow {
@@ -153,11 +160,7 @@
     height: 16px;
     filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
     transform-origin: 2px 2px;
-    transition: transform 0.1s ease;
-}
-
-.swarm-cursor.is-pressing .swarm-cursor-arrow {
-    transform: scale(0.86);
+    will-change: transform;
 }
 
 .swarm-cursor-tag {
@@ -181,7 +184,7 @@
     font-family: 'JetBrains Mono', monospace;
     font-size: 8.5px;
     font-weight: 700;
-    opacity: 0.8;
+    opacity: 0.85;
 }
 
 /* Floating Swarm Control HUD */
@@ -189,22 +192,30 @@
     position: fixed;
     bottom: 14px;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
     z-index: 99999;
     width: calc(100% - 1.5rem);
     max-width: 660px;
     pointer-events: auto;
-    animation: swarmHudSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform, opacity;
+    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: swarmHudSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#swarm-hud.is-closing {
+    opacity: 0;
+    transform: translate3d(-50%, 20px, 0);
+    pointer-events: none;
 }
 
 @keyframes swarmHudSlideUp {
     from {
         opacity: 0;
-        transform: translate(-50%, 16px);
+        transform: translate3d(-50%, 16px, 0);
     }
     to {
         opacity: 1;
-        transform: translate(-50%, 0);
+        transform: translate3d(-50%, 0, 0);
     }
 }
 

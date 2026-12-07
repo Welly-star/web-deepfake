@@ -1,25 +1,19 @@
 /**
- * Swarm Rebuild Extension Engine (Built-In Web Edition)
+ * Swarm Rebuild Extension Engine (120Hz Smooth Web Edition)
  * Inspirasikan oleh Swarm (Joel Califa) & Swarm Rebuild (Dhvanil Patel).
  * Mengubah halaman website menjadi kanvas blueprint lalu membangun ulang
- * elemen UI dan teks secara live menggunakan kawanan kursor multiplayer,
- * auto-scroll Tour otomatis saat membuka beranda, garis bantu Figma,
- * dimensi bounding box, serta audio Web API.
+ * elemen UI & teks dengan koreografi gelombang teratur, kursor Figma 120Hz
+ * bebas layout-thrashing, auto-scroll Tour berbasis spring, serta Web Audio.
  */
 (function () {
     'use strict';
 
     const CURSOR_ROSTER = [
-        { name: 'Alex', role: 'Frame', color: '#38bdf8', fill: 'rgba(56, 189, 248, 0.08)', fillStrong: 'rgba(56, 189, 248, 0.25)', glow: 'rgba(56, 189, 248, 0.22)' },
-        { name: 'Maya', role: 'Layout', color: '#a855f7', fill: 'rgba(168, 85, 247, 0.08)', fillStrong: 'rgba(168, 85, 247, 0.25)', glow: 'rgba(168, 85, 247, 0.22)' },
-        { name: 'Kai', role: 'Type', color: '#34d399', fill: 'rgba(52, 211, 153, 0.08)', fillStrong: 'rgba(52, 211, 153, 0.25)', glow: 'rgba(52, 211, 153, 0.22)' },
-        { name: 'Sora', role: 'Vector', color: '#fb7185', fill: 'rgba(251, 113, 133, 0.08)', fillStrong: 'rgba(251, 113, 133, 0.25)', glow: 'rgba(251, 113, 133, 0.22)' },
-        { name: 'Leo', role: 'Grid', color: '#fbbf24', fill: 'rgba(251, 191, 36, 0.08)', fillStrong: 'rgba(251, 191, 36, 0.25)', glow: 'rgba(251, 191, 36, 0.22)' },
-        { name: 'Nina', role: 'Spec', color: '#818cf8', fill: 'rgba(129, 140, 248, 0.08)', fillStrong: 'rgba(129, 140, 248, 0.25)', glow: 'rgba(129, 140, 248, 0.22)' },
-        { name: 'Ryo', role: 'Boost', color: '#2dd4bf', fill: 'rgba(45, 212, 191, 0.08)', fillStrong: 'rgba(45, 212, 191, 0.25)', glow: 'rgba(45, 212, 191, 0.22)' },
-        { name: 'Zara', role: 'Sync', color: '#f472b6', fill: 'rgba(244, 114, 182, 0.08)', fillStrong: 'rgba(244, 114, 182, 0.25)', glow: 'rgba(244, 114, 182, 0.22)' },
-        { name: 'Milo', role: 'Align', color: '#60a5fa', fill: 'rgba(96, 165, 250, 0.08)', fillStrong: 'rgba(96, 165, 250, 0.25)', glow: 'rgba(96, 165, 250, 0.22)' },
-        { name: 'Vex', role: 'Edge', color: '#c084fc', fill: 'rgba(192, 132, 252, 0.08)', fillStrong: 'rgba(192, 132, 252, 0.25)', glow: 'rgba(192, 132, 252, 0.22)' }
+        { name: 'Alex', color: '#38bdf8', fill: 'rgba(56, 189, 248, 0.05)', fillStrong: 'rgba(56, 189, 248, 0.16)' },
+        { name: 'Maya', color: '#a855f7', fill: 'rgba(168, 85, 247, 0.05)', fillStrong: 'rgba(168, 85, 247, 0.16)' },
+        { name: 'Kai', color: '#34d399', fill: 'rgba(52, 211, 153, 0.05)', fillStrong: 'rgba(52, 211, 153, 0.16)' },
+        { name: 'Sora', color: '#fb7185', fill: 'rgba(251, 113, 133, 0.05)', fillStrong: 'rgba(251, 113, 133, 0.16)' },
+        { name: 'Leo', color: '#fbbf24', fill: 'rgba(251, 191, 36, 0.05)', fillStrong: 'rgba(251, 191, 36, 0.16)' }
     ];
 
     // =========================================================================
@@ -29,7 +23,6 @@
         constructor() {
             this.ctx = null;
             this.muted = false;
-            this.unlocked = false;
             this.lastKeyTime = 0;
             this.lastClickTime = 0;
             this.noteIndex = 0;
@@ -44,11 +37,7 @@
                 this.ctx = new AudioCtx();
             }
             if (this.ctx.state === 'suspended') {
-                this.ctx.resume().then(() => {
-                    this.unlocked = true;
-                }).catch(() => {});
-            } else if (this.ctx.state === 'running') {
-                this.unlocked = true;
+                this.ctx.resume().catch(() => {});
             }
         }
 
@@ -70,7 +59,7 @@
             osc.frequency.setValueAtTime(isRelease ? 620 : 860, now);
             osc.frequency.exponentialRampToValueAtTime(isRelease ? 280 : 340, now + 0.025);
 
-            gain.gain.setValueAtTime(0.032, now);
+            gain.gain.setValueAtTime(0.03, now);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
 
             osc.connect(gain);
@@ -83,7 +72,7 @@
             const ctx = this.getReadyContext();
             if (!ctx) return;
             const now = ctx.currentTime;
-            if (now - this.lastKeyTime < 0.048) return;
+            if (now - this.lastKeyTime < 0.05) return;
             this.lastKeyTime = now;
 
             const bufferSize = Math.floor(ctx.sampleRate * 0.015);
@@ -102,7 +91,7 @@
             filter.Q.value = 1.6;
 
             const gain = ctx.createGain();
-            gain.gain.setValueAtTime(0.024, now);
+            gain.gain.setValueAtTime(0.022, now);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
 
             noise.connect(filter);
@@ -146,7 +135,7 @@
                 osc.frequency.setValueAtTime(freq, start);
 
                 gain.gain.setValueAtTime(0.001, start);
-                gain.gain.linearRampToValueAtTime(0.025, start + 0.04);
+                gain.gain.linearRampToValueAtTime(0.024, start + 0.04);
                 gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.9);
 
                 osc.connect(gain);
@@ -215,7 +204,7 @@
     }
 
     // =========================================================================
-    // 3. MAIN SWARM REBUILD CONTROLLER
+    // 3. MAIN 120Hz SWARM REBUILD CONTROLLER
     // =========================================================================
     const SwarmController = {
         active: false,
@@ -233,15 +222,17 @@
         hudRefs: null,
         fabEl: null,
         rafId: null,
-        scrollAnimRaf: null,
-        tourPauseTimer: null,
         lastFrameTime: 0,
         lastScrollY: 0,
-        scrollBurstCooldown: 0,
         lastGuideTime: 0,
-        tourScrolling: false,
-        tourPendingScroll: false,
+
+        // 120Hz Continuous Camera Scroll State
+        cameraY: 0,
+        cameraTargetY: 0,
+        cameraVy: 0,
+        cameraReturning: false,
         autoCloseTimer: null,
+        returnStartTimer: null,
         doneCount: 0,
 
         init() {
@@ -252,13 +243,11 @@
             const isHome = window.location.pathname === '/' || window.location.pathname === '';
             const forceSwarm = params.get('swarm') === '1';
 
-            // Auto-start automatically with self-scrolling Tour on homepage or ?swarm=1
             if (isHome || forceSwarm) {
                 const launchAuto = () => {
-                    // Brief pause so Tailwind CDN finishes computing styles before DOM blueprint scan
                     setTimeout(() => {
                         if (!this.active) {
-                            window.scrollTo(0, 0);
+                            window.scrollTo({ top: 0, behavior: 'instant' });
                             this.start({
                                 autoTour: true,
                                 speed: 2,
@@ -304,7 +293,7 @@
                     if (mobileMenu && !mobileMenu.classList.contains('hidden')) {
                         mobileMenu.classList.add('hidden');
                     }
-                    window.scrollTo(0, 0);
+                    window.scrollTo({ top: 0, behavior: 'instant' });
                     this.start({ autoTour: true, speed: this.speed, returnToTopOnFinish: true });
                 });
             });
@@ -317,13 +306,15 @@
             window.addEventListener('pointerdown', unlockOnce, { passive: true });
             window.addEventListener('touchstart', unlockOnce, { passive: true });
 
-            // Pause auto-scroll Tour politely if user manually wheels or swipes
             const onUserManualScroll = () => {
-                if (this.active && !this.completed && (this.tourMode || this.tourScrolling)) {
-                    this.cancelTourScroll();
+                if (this.active && (this.tourMode || this.cameraReturning)) {
                     this.tourMode = false;
+                    this.cameraReturning = false;
                     this.returnToTopOnFinish = false;
-                    this.updateHud();
+                    this.cameraTargetY = window.scrollY;
+                    this.cameraY = window.scrollY;
+                    this.cameraVy = 0;
+                    if (!this.completed) this.updateHud();
                 }
             };
             window.addEventListener('wheel', onUserManualScroll, { passive: true });
@@ -344,14 +335,9 @@
                 }
             });
 
-            window.addEventListener('scroll', () => {
+            window.addEventListener('resize', () => {
                 if (!this.active || this.completed) return;
-                const dy = Math.abs(window.scrollY - this.lastScrollY);
-                if (dy > 90 && performance.now() - this.scrollBurstCooldown > 500) {
-                    this.scrollBurstCooldown = performance.now();
-                    this.recruitExtraCursors(Math.min(4, Math.ceil(dy / 220)));
-                }
-                this.lastScrollY = window.scrollY;
+                this.refreshCachedRects();
             }, { passive: true });
         },
 
@@ -374,8 +360,10 @@
             this.tourMode = Boolean(options.autoTour);
             this.speed = options.speed || this.speed || 2;
             this.returnToTopOnFinish = Boolean(options.returnToTopOnFinish);
-            this.tourScrolling = false;
-            this.tourPendingScroll = false;
+            this.cameraY = window.scrollY;
+            this.cameraTargetY = window.scrollY;
+            this.cameraVy = 0;
+            this.cameraReturning = false;
             this.audio.noteIndex = 0;
             this.lastScrollY = window.scrollY;
 
@@ -397,19 +385,22 @@
             const keepSpeed = this.speed;
             const keepMuted = this.audio.muted;
             this.cleanupDOMState();
-            window.scrollTo(0, 0);
+            window.scrollTo({ top: 0, behavior: 'instant' });
             this.audio.muted = keepMuted;
             setTimeout(() => {
                 this.start({ autoTour: true, speed: keepSpeed, returnToTopOnFinish: true });
-            }, 60);
+            }, 50);
         },
 
         goLive() {
-            if (!this.active && !this.overrides.length) return;
+            if (!this.active && !this.overrides.length && !this.hudEl) return;
+            const snapTop = this.cameraReturning && window.scrollY < 30;
             this.active = false;
             this.tourMode = false;
+            this.cameraReturning = false;
             this.returnToTopOnFinish = false;
             this.cleanupDOMState();
+            if (snapTop) window.scrollTo({ top: 0, behavior: 'instant' });
             if (this.fabEl) this.fabEl.style.display = '';
         },
 
@@ -433,8 +424,10 @@
             this.audio.unlockFromGesture();
             this.tourMode = !this.tourMode;
             this.audio.click(false);
-            if (!this.tourMode) {
-                this.cancelTourScroll();
+            if (this.tourMode) {
+                this.cameraY = window.scrollY;
+                this.cameraTargetY = window.scrollY;
+                this.cameraVy = 0;
             }
             this.updateHud();
         },
@@ -486,29 +479,19 @@
             this.overrides = [];
         },
 
-        cancelTourScroll() {
-            if (this.scrollAnimRaf) {
-                cancelAnimationFrame(this.scrollAnimRaf);
-                this.scrollAnimRaf = null;
-            }
-            if (this.tourPauseTimer) {
-                clearTimeout(this.tourPauseTimer);
-                this.tourPauseTimer = null;
-            }
-            if (this.autoCloseTimer) {
-                clearTimeout(this.autoCloseTimer);
-                this.autoCloseTimer = null;
-            }
-            this.tourScrolling = false;
-            this.tourPendingScroll = false;
-        },
-
         cleanupDOMState() {
             if (this.rafId) {
                 cancelAnimationFrame(this.rafId);
                 this.rafId = null;
             }
-            this.cancelTourScroll();
+            if (this.returnStartTimer) {
+                clearTimeout(this.returnStartTimer);
+                this.returnStartTimer = null;
+            }
+            if (this.autoCloseTimer) {
+                clearTimeout(this.autoCloseTimer);
+                this.autoCloseTimer = null;
+            }
             this.restoreInlineOverrides();
             this.tasks = [];
             this.cursors = [];
@@ -593,6 +576,7 @@
                 const rect = el.getBoundingClientRect();
                 if (isIgnorable(el, cs, rect)) return;
 
+                const fixedFlag = isStickyOrFixed(el);
                 const docTop = rect.top + window.scrollY;
                 const docLeft = rect.left + window.scrollX;
                 const tag = el.tagName;
@@ -605,9 +589,11 @@
                         parentBox: nearestParentBox,
                         top: docTop,
                         left: docLeft,
+                        fixedTop: rect.top,
+                        fixedLeft: rect.left,
                         width: rect.width,
                         height: rect.height,
-                        isFixed: isStickyOrFixed(el),
+                        isFixed: fixedFlag,
                         assigned: false,
                         done: false
                     });
@@ -620,7 +606,6 @@
                     (tag === 'DIV' && el.parentElement && el.parentElement.tagName === 'MAIN' && rect.width >= vw * 0.85 && rect.height >= vh * 0.6);
 
                 if (!isRootSection && hasVisibleChrome(el, cs)) {
-                    // Suppress redundant wireframe box-drags for micro badges/dots inside an already-drawn card
                     const isMicroInsideBox = Boolean(nearestParentBox) && rect.width < 110 && rect.height < 34;
                     if (!isMicroInsideBox) {
                         const parentKey = el.parentElement;
@@ -643,10 +628,12 @@
                             parentBox: nearestParentBox,
                             top: docTop,
                             left: docLeft,
+                            fixedTop: rect.top,
+                            fixedLeft: rect.left,
                             width: rect.width,
                             height: rect.height,
                             borderRadius: cs.borderRadius,
-                            isFixed: isStickyOrFixed(el),
+                            isFixed: fixedFlag,
                             duplicateOf,
                             assigned: false,
                             done: false
@@ -683,9 +670,11 @@
                                 totalLen,
                                 top: docTop,
                                 left: docLeft,
+                                fixedTop: rect.top,
+                                fixedLeft: rect.left,
                                 width: rect.width,
                                 height: rect.height,
-                                isFixed: isStickyOrFixed(el),
+                                isFixed: fixedFlag,
                                 assigned: false,
                                 done: false
                             });
@@ -717,9 +706,11 @@
                                     totalLen: display.length,
                                     top: tr.top + window.scrollY,
                                     left: tr.left + window.scrollX,
+                                    fixedTop: tr.top,
+                                    fixedLeft: tr.left,
                                     width: tr.width,
                                     height: tr.height,
-                                    isFixed: isStickyOrFixed(el),
+                                    isFixed: fixedFlag,
                                     assigned: false,
                                     done: false
                                 });
@@ -764,39 +755,57 @@
             });
         },
 
+        refreshCachedRects() {
+            const sx = window.scrollX;
+            const sy = window.scrollY;
+            for (const t of this.tasks) {
+                if (t.done) continue;
+                const targetEl = t.kind === 'text' ? t.anchorEl : t.el;
+                if (!targetEl) continue;
+                const r = targetEl.getBoundingClientRect();
+                t.top = r.top + sy;
+                t.left = r.left + sx;
+                t.fixedTop = r.top;
+                t.fixedLeft = r.left;
+                t.width = r.width;
+                t.height = r.height;
+            }
+        },
+
+        // Zero-DOM-read fast cached coordinates for 120Hz frame pacing
+        getCachedDocRect(task) {
+            if (task.isFixed) {
+                return {
+                    left: task.fixedLeft + window.scrollX,
+                    top: task.fixedTop + window.scrollY,
+                    width: task.width,
+                    height: task.height
+                };
+            }
+            return {
+                left: task.left,
+                top: task.top,
+                width: task.width,
+                height: task.height
+            };
+        },
+
         // ---------------------------------------------------------------------
-        // PHASE 3: CURSOR SWARM & TOOL CHOREOGRAPHY
+        // PHASE 3: 120Hz CURSOR SWARM & FLUID CAMERA PHYSICS
         // ---------------------------------------------------------------------
         spawnInitialCursors(count) {
             const vw = window.innerWidth;
             const sx = window.scrollX;
             const sy = window.scrollY;
 
-            const n = Math.min(vw < 640 ? 3 : count, 5);
+            const n = Math.min(vw < 640 ? 3 : count, CURSOR_ROSTER.length);
             for (let i = 0; i < n; i++) {
-                // Start cleanly clustered near top-left edge so the swarm sweeps down harmoniously
                 this.createCursorAgent(
                     i,
                     sx + 70 + i * 38,
                     sy + 26 + (i % 2) * 14
                 );
             }
-        },
-
-        recruitExtraCursors(addCount) {
-            if (!this.stageEl || this.cursors.length >= 5) return;
-            const sx = window.scrollX;
-            const sy = window.scrollY;
-            const vw = window.innerWidth;
-            const vh = window.innerHeight;
-
-            for (let k = 0; k < addCount && this.cursors.length < 5; k++) {
-                const idx = this.cursors.length;
-                const startX = sx + vw * 0.35 + k * 45;
-                const startY = sy + vh + 24;
-                this.createCursorAgent(idx, startX, startY);
-            }
-            this.updateHud();
         },
 
         createCursorAgent(rosterIdx, docX, docY) {
@@ -816,25 +825,32 @@
             this.stageEl.appendChild(el);
 
             const toolEl = el.querySelector('.swarm-cursor-tool');
+            const arrowEl = el.querySelector('.swarm-cursor-arrow');
             this.cursors.push({
                 spec,
                 el,
+                arrowEl,
                 toolEl,
                 x: docX,
                 y: docY,
+                prevX: docX,
+                prevY: docY,
+                tilt: 0,
                 state: 'idle',
                 task: null,
                 moveT: 0,
                 startX: docX,
                 startY: docY,
-                targetX: docX,
-                targetY: docY,
                 dragT: 0,
-                dragDuration: 320,
+                dragDuration: 300,
                 ghostEl: null,
                 dimBadgeEl: null,
                 charProgress: 0,
-                caretEl: null
+                lastCharIdx: -1,
+                caretEl: null,
+                caretTargetVx: 0,
+                caretTargetVy: 0,
+                caretHeight: 16
             });
         },
 
@@ -848,21 +864,10 @@
             }
         },
 
-        getLiveDocRect(task) {
-            const targetEl = task.kind === 'text' ? task.anchorEl : task.el;
-            const r = targetEl.getBoundingClientRect();
-            return {
-                left: r.left + window.scrollX,
-                top: r.top + window.scrollY,
-                width: r.width,
-                height: r.height
-            };
-        },
-
         getMoveTargetCoords(task) {
-            const r = this.getLiveDocRect(task);
+            const r = this.getCachedDocRect(task);
             if (task.kind === 'box' && task.duplicateOf) {
-                const prevRect = this.getLiveDocRect(task.duplicateOf);
+                const prevRect = this.getCachedDocRect(task.duplicateOf);
                 return { x: prevRect.left + prevRect.width * 0.45, y: prevRect.top + prevRect.height * 0.45 };
             }
             if (task.kind === 'text') {
@@ -880,16 +885,15 @@
         findNextTask(cursor) {
             const sy = window.scrollY;
             const vh = window.innerHeight;
-            const viewTop = sy - 100;
-            const viewBottom = sy + vh + 140;
+            const viewTop = sy - 110;
+            const viewBottom = sy + vh + 180;
 
-            // Find top-most horizontal frontier row so cursors sweep cleanly top-down instead of scattering
             const candidates = [];
             let minTop = Infinity;
 
             for (const t of this.tasks) {
                 if (t.assigned || t.done || !this.isTaskUnlocked(t)) continue;
-                const lr = this.getLiveDocRect(t);
+                const lr = this.getCachedDocRect(t);
                 const bottom = lr.top + lr.height;
                 if (bottom < viewTop || lr.top > viewBottom) continue;
 
@@ -899,7 +903,7 @@
 
             if (!candidates.length) return null;
 
-            const frontierMaxTop = minTop + 110;
+            const frontierMaxTop = minTop + 115;
             let best = null;
             let bestScore = Infinity;
 
@@ -917,11 +921,11 @@
         },
 
         sweepOffscreenAboveTasks() {
-            const cutoff = window.scrollY - 100;
+            const cutoff = window.scrollY - 110;
             let sweptAny = false;
             for (const t of this.tasks) {
                 if (t.assigned || t.done || !this.isTaskUnlocked(t)) continue;
-                const lr = this.getLiveDocRect(t);
+                const lr = this.getCachedDocRect(t);
                 if (lr.top + lr.height < cutoff) {
                     this.completeTaskSilently(t);
                     sweptAny = true;
@@ -967,131 +971,89 @@
             }, 300);
         },
 
-        smoothScrollTo(targetY, durationMs, onDone) {
-            const startY = window.scrollY;
-            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            const clampedTarget = Math.min(maxY, Math.max(0, targetY));
-            const delta = clampedTarget - startY;
+        // Continuous framerate-independent critically-damped 120Hz spring camera
+        updateCamera120Hz(rawDt) {
+            const vh = window.innerHeight;
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+            const dtSec = rawDt / 1000;
 
-            if (Math.abs(delta) < 4) {
-                this.tourScrolling = false;
-                if (onDone) onDone(false);
+            if (this.cameraReturning) {
+                const stiffness = 36;
+                const damping = 12;
+                const force = (0 - this.cameraY) * stiffness;
+                this.cameraVy += force * dtSec;
+                this.cameraVy *= Math.exp(-damping * dtSec);
+                this.cameraY += this.cameraVy * dtSec;
+
+                if (this.cameraY <= 0.8 && Math.abs(this.cameraVy) < 8) {
+                    this.cameraY = 0;
+                    this.cameraVy = 0;
+                    this.cameraReturning = false;
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                } else {
+                    window.scrollTo({ top: Math.max(0, this.cameraY), behavior: 'instant' });
+                }
                 return;
             }
 
-            const startTime = performance.now();
-            this.tourScrolling = true;
+            if (!this.tourMode || this.completed || maxScroll <= 4) return;
 
-            const step = (now) => {
-                if (!this.active || !this.tourMode) {
-                    this.tourScrolling = false;
-                    this.scrollAnimRaf = null;
-                    return;
+            // Find top-most unlocked undone non-fixed task to lead the 120Hz spring camera smoothly
+            let nextWaveTop = null;
+            for (const t of this.tasks) {
+                if (!t.done && !t.isFixed && this.isTaskUnlocked(t)) {
+                    const r = this.getCachedDocRect(t);
+                    nextWaveTop = r.top;
+                    break;
                 }
-                const elapsed = now - startTime;
-                const t = Math.min(1, elapsed / durationMs);
-                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-                window.scrollTo(0, startY + delta * ease);
+            }
 
-                if (t < 1) {
-                    this.scrollAnimRaf = requestAnimationFrame(step);
-                } else {
-                    this.tourScrolling = false;
-                    this.scrollAnimRaf = null;
-                    if (onDone) onDone(true);
+            if (nextWaveTop !== null) {
+                const desiredY = Math.min(maxScroll, Math.max(0, nextWaveTop - vh * 0.36));
+                // Monotonic forward chase prevents micro upward bounce
+                if (desiredY > this.cameraTargetY) {
+                    this.cameraTargetY = desiredY;
                 }
-            };
+            } else if (this.doneCount < this.tasks.length) {
+                this.cameraTargetY = Math.min(maxScroll, this.cameraTargetY + 120 * dtSec);
+            }
 
-            this.scrollAnimRaf = requestAnimationFrame(step);
+            const stiffness = 18 * Math.min(1.6, Math.max(0.85, this.speed * 0.55));
+            const damping = 8.8 * Math.min(1.4, Math.max(0.9, Math.sqrt(this.speed * 0.6)));
+            const force = (this.cameraTargetY - this.cameraY) * stiffness;
+            this.cameraVy += force * dtSec;
+            this.cameraVy *= Math.exp(-damping * dtSec);
+            this.cameraY = Math.min(maxScroll, Math.max(0, this.cameraY + this.cameraVy * dtSec));
+
+            window.scrollTo({ top: this.cameraY, behavior: 'instant' });
         },
 
         loop(now) {
             if (!this.active) return;
 
-            const rawDt = Math.min(50, Math.max(8, now - this.lastFrameTime));
+            // True high-refresh delta: handles 60Hz (16.6ms), 120Hz (8.33ms), 144Hz+, 240Hz
+            const rawDt = Math.min(40, Math.max(0.5, now - this.lastFrameTime));
             this.lastFrameTime = now;
             const dt = rawDt * this.speed;
 
+            this.updateCamera120Hz(rawDt);
             this.sweepOffscreenAboveTasks();
 
-            let activeWorking = 0;
-            for (const cursor of this.cursors) {
-                this.stepCursor(cursor, dt);
-                if (cursor.state !== 'idle') activeWorking++;
-            }
+            if (!this.completed) {
+                for (const cursor of this.cursors) {
+                    this.stepCursor(cursor, dt, rawDt);
+                }
 
-            if (this.doneCount >= this.tasks.length && this.tasks.length > 0) {
-                if (!this.completed) {
+                if (this.doneCount >= this.tasks.length && this.tasks.length > 0) {
                     this.handleComplete(this.tourMode);
                 }
-            } else if (this.tourMode && activeWorking === 0 && !this.tourScrolling && !this.tourPendingScroll) {
-                this.scheduleNextTourScroll();
             }
 
-            this.renderCursorsToScreen();
+            this.renderCursorsToScreen(rawDt);
             this.rafId = requestAnimationFrame((t) => this.loop(t));
         },
 
-        scheduleNextTourScroll() {
-            if (!this.tourMode || this.tourScrolling || this.tourPendingScroll || this.completed) return;
-            this.tourPendingScroll = true;
-
-            // Brief pause to admire the newly constructed viewport section before scrolling
-            const pauseMs = Math.max(150, Math.round(420 / this.speed));
-            this.tourPauseTimer = setTimeout(() => {
-                this.tourPauseTimer = null;
-                this.tourPendingScroll = false;
-                if (this.active && this.tourMode && !this.completed) {
-                    this.maybeAdvanceTour();
-                }
-            }, pauseMs);
-        },
-
-        maybeAdvanceTour() {
-            if (!this.tourMode || this.tourScrolling || this.completed) return;
-
-            const curScroll = window.scrollY;
-            const vh = window.innerHeight;
-            const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
-
-            let nextBelow = null;
-            for (const t of this.tasks) {
-                if (!t.done && this.isTaskUnlocked(t)) {
-                    const lr = this.getLiveDocRect(t);
-                    if (lr.top > curScroll + vh * 0.45) {
-                        nextBelow = lr.top;
-                        break;
-                    }
-                }
-            }
-
-            if (nextBelow !== null && curScroll < maxScroll - 4) {
-                const rawTarget = Math.max(curScroll + vh * 0.56, nextBelow - vh * 0.24);
-                const clamped = Math.min(maxScroll, rawTarget);
-                const scrollDuration = Math.max(360, Math.round(760 / Math.max(1, this.speed * 0.75)));
-                this.smoothScrollTo(clamped, scrollDuration, (moved) => {
-                    if (!moved && !this.completed) {
-                        for (const t of this.tasks) {
-                            if (!t.done) this.completeTaskSilently(t);
-                        }
-                        this.handleComplete(true);
-                    }
-                });
-            } else if (curScroll >= maxScroll - 4 && nextBelow === null) {
-                for (const t of this.tasks) {
-                    if (!t.done) this.completeTaskSilently(t);
-                }
-                this.handleComplete(true);
-            } else {
-                // Straggler unlocked tasks offscreen
-                for (const t of this.tasks) {
-                    if (!t.done) this.completeTaskSilently(t);
-                }
-                this.handleComplete(true);
-            }
-        },
-
-        stepCursor(cursor, dt) {
+        stepCursor(cursor, dt, rawDt) {
             if (cursor.state === 'idle') {
                 const picked = this.findNextTask(cursor);
                 if (picked) {
@@ -1102,10 +1064,6 @@
                     cursor.startX = cursor.x;
                     cursor.startY = cursor.y;
 
-                    const coords = this.getMoveTargetCoords(picked);
-                    cursor.targetX = coords.x;
-                    cursor.targetY = coords.y;
-
                     if (picked.kind === 'box' && picked.duplicateOf) {
                         this.setCursorTool(cursor, '⌥');
                     } else {
@@ -1113,15 +1071,15 @@
                     }
                 } else {
                     this.setCursorTool(cursor, '');
-                    // Calm tight formation gliding near the active horizon
                     const idx = this.cursors.indexOf(cursor);
                     const total = Math.max(1, this.cursors.length);
                     const spread = (idx - (total - 1) / 2) * 34;
                     const drift = Math.sin(performance.now() * 0.0018 + idx) * 8;
                     const restX = window.scrollX + window.innerWidth * 0.5 + spread + drift;
-                    const restY = window.scrollY + window.innerHeight * 0.52 + Math.abs(spread) * 0.15;
-                    cursor.x += (restX - cursor.x) * 0.06;
-                    cursor.y += (restY - cursor.y) * 0.06;
+                    const restY = window.scrollY + window.innerHeight * 0.48 + Math.abs(spread) * 0.14;
+                    const follow = 1 - Math.exp(-7.5 * (rawDt / 1000));
+                    cursor.x += (restX - cursor.x) * follow;
+                    cursor.y += (restY - cursor.y) * follow;
                 }
                 return;
             }
@@ -1129,26 +1087,29 @@
             if (cursor.state === 'moving') {
                 const task = cursor.task;
                 const liveTarget = this.getMoveTargetCoords(task);
-                cursor.targetX = liveTarget.x;
-                cursor.targetY = liveTarget.y;
 
-                const dist = Math.hypot(cursor.targetX - cursor.startX, cursor.targetY - cursor.startY);
-                const moveDuration = Math.max(120, Math.min(320, dist * 0.5));
+                const dist = Math.hypot(liveTarget.x - cursor.startX, liveTarget.y - cursor.startY);
+                const moveDuration = Math.max(110, Math.min(290, dist * 0.45));
                 cursor.moveT += dt / moveDuration;
 
                 const tNorm = Math.min(1, cursor.moveT);
                 const ease = 1 - Math.pow(1 - tNorm, 3);
-                cursor.x = cursor.startX + (cursor.targetX - cursor.startX) * ease;
-                cursor.y = cursor.startY + (cursor.targetY - cursor.startY) * ease;
+                cursor.x = cursor.startX + (liveTarget.x - cursor.startX) * ease;
+                cursor.y = cursor.startY + (liveTarget.y - cursor.startY) * ease;
 
                 if (tNorm >= 1) {
-                    const lr = this.getLiveDocRect(task);
+                    const lr = this.getCachedDocRect(task);
                     cursor.el.classList.add('is-pressing');
                     this.audio.click(false);
 
                     if (task.kind === 'text') {
                         cursor.state = 'typing';
                         cursor.charProgress = 0;
+                        cursor.lastCharIdx = -1;
+                        cursor.caretTargetVx = lr.left - window.scrollX + 6;
+                        cursor.caretTargetVy = lr.top - window.scrollY + 4;
+                        cursor.caretHeight = 16;
+
                         const caret = document.createElement('div');
                         caret.className = 'swarm-caret';
                         caret.style.setProperty('--swarm-color', cursor.spec.color);
@@ -1161,11 +1122,11 @@
                         const isLargeFrame = lr.width >= 150 && lr.height >= 64;
                         const isTiny = lr.width < 36 || lr.height < 22;
                         if (task.kind === 'box' && task.duplicateOf) {
-                            cursor.dragDuration = 290;
+                            cursor.dragDuration = 280;
                         } else if (isTiny) {
-                            cursor.dragDuration = 85;
+                            cursor.dragDuration = 80;
                         } else {
-                            cursor.dragDuration = task.kind === 'media' ? 200 : Math.max(210, Math.min(400, (lr.width + lr.height) * 0.35));
+                            cursor.dragDuration = task.kind === 'media' ? 190 : Math.max(200, Math.min(380, (lr.width + lr.height) * 0.34));
                         }
 
                         const ghost = document.createElement('div');
@@ -1173,7 +1134,6 @@
                         ghost.style.setProperty('--swarm-color', cursor.spec.color);
                         ghost.style.setProperty('--swarm-fill', cursor.spec.fill);
                         ghost.style.setProperty('--swarm-fill-strong', cursor.spec.fillStrong);
-                        ghost.style.setProperty('--swarm-glow', cursor.spec.glow);
 
                         if (isLargeFrame) {
                             ghost.innerHTML = `
@@ -1201,7 +1161,7 @@
 
             if (cursor.state === 'dragging') {
                 const task = cursor.task;
-                const lr = this.getLiveDocRect(task);
+                const lr = this.getCachedDocRect(task);
                 cursor.dragT += dt / cursor.dragDuration;
                 const tNorm = Math.min(1, cursor.dragT);
                 const ease = tNorm < 0.5 ? 4 * tNorm * tNorm * tNorm : 1 - Math.pow(-2 * tNorm + 2, 3) / 2;
@@ -1209,7 +1169,7 @@
                 let curVx, curVy, curW, curH;
 
                 if (task.kind === 'box' && task.duplicateOf) {
-                    const prevR = this.getLiveDocRect(task.duplicateOf);
+                    const prevR = this.getCachedDocRect(task.duplicateOf);
                     const curDocX = prevR.left + (lr.left - prevR.left) * ease;
                     const curDocY = prevR.top + (lr.top - prevR.top) * ease;
                     curVx = curDocX - window.scrollX;
@@ -1228,10 +1188,9 @@
                 }
 
                 if (cursor.ghostEl) {
-                    cursor.ghostEl.style.left = `${curVx}px`;
-                    cursor.ghostEl.style.top = `${curVy}px`;
-                    cursor.ghostEl.style.width = `${curW}px`;
-                    cursor.ghostEl.style.height = `${curH}px`;
+                    cursor.ghostEl.style.transform = `translate3d(${curVx.toFixed(2)}px, ${curVy.toFixed(2)}px, 0)`;
+                    cursor.ghostEl.style.width = `${curW.toFixed(1)}px`;
+                    cursor.ghostEl.style.height = `${curH.toFixed(1)}px`;
                     if (task.borderRadius) cursor.ghostEl.style.borderRadius = task.borderRadius;
                     if (cursor.dimBadgeEl) {
                         cursor.dimBadgeEl.textContent = `${Math.round(curW)} × ${Math.round(curH)}`;
@@ -1269,59 +1228,71 @@
             if (cursor.state === 'typing') {
                 const task = cursor.task;
                 const total = task.totalLen;
-                const charsPerSec = total <= 24 ? 52 : total <= 70 ? 95 : 175;
+                const charsPerSec = total <= 24 ? 54 : total <= 70 ? 96 : 180;
                 cursor.charProgress += (charsPerSec * dt) / 1000;
                 const charIdx = Math.min(total, Math.max(1, Math.floor(cursor.charProgress)));
 
-                let remaining = charIdx;
-                let activeSeg = null;
-                let activeLocalOffset = 0;
+                // Only touch text & DOM Range when character index actually advances
+                if (charIdx !== cursor.lastCharIdx) {
+                    cursor.lastCharIdx = charIdx;
+                    let remaining = charIdx;
+                    let activeSeg = null;
+                    let activeLocalOffset = 0;
 
-                for (const seg of task.segments) {
-                    if (remaining >= seg.display.length) {
-                        seg.node.nodeValue = seg.display;
-                        remaining -= seg.display.length;
-                        activeSeg = seg;
-                        activeLocalOffset = seg.display.length;
-                    } else if (remaining > 0) {
-                        seg.node.nodeValue = seg.display.slice(0, remaining);
-                        activeSeg = seg;
-                        activeLocalOffset = remaining;
-                        remaining = 0;
-                    } else {
-                        seg.node.nodeValue = '';
-                    }
-                }
-
-                if (activeSeg && cursor.caretEl) {
-                    let caretRect = null;
-                    try {
-                        const range = document.createRange();
-                        const safeOff = Math.min(activeLocalOffset, activeSeg.node.nodeValue.length);
-                        range.setStart(activeSeg.node, Math.max(0, safeOff - 1));
-                        range.setEnd(activeSeg.node, safeOff);
-                        const r = range.getBoundingClientRect();
-                        if (r && r.height > 0 && (r.left !== 0 || r.top !== 0)) {
-                            caretRect = r;
+                    for (const seg of task.segments) {
+                        if (remaining >= seg.display.length) {
+                            seg.node.nodeValue = seg.display;
+                            remaining -= seg.display.length;
+                            activeSeg = seg;
+                            activeLocalOffset = seg.display.length;
+                        } else if (remaining > 0) {
+                            seg.node.nodeValue = seg.display.slice(0, remaining);
+                            activeSeg = seg;
+                            activeLocalOffset = remaining;
+                            remaining = 0;
+                        } else {
+                            seg.node.nodeValue = '';
                         }
-                    } catch (e) {
-                        caretRect = null;
                     }
 
-                    const fallback = task.anchorEl.getBoundingClientRect();
-                    const vx = caretRect ? caretRect.right : fallback.left + 8;
-                    const vy = caretRect ? caretRect.top : fallback.top + 4;
-                    const ch = caretRect ? Math.max(12, caretRect.height) : 18;
+                    if (activeSeg) {
+                        let caretRect = null;
+                        try {
+                            const range = document.createRange();
+                            const safeOff = Math.min(activeLocalOffset, activeSeg.node.nodeValue.length);
+                            range.setStart(activeSeg.node, Math.max(0, safeOff - 1));
+                            range.setEnd(activeSeg.node, safeOff);
+                            const r = range.getBoundingClientRect();
+                            if (r && r.height > 0 && (r.left !== 0 || r.top !== 0)) {
+                                caretRect = r;
+                            }
+                        } catch (e) {
+                            caretRect = null;
+                        }
 
-                    cursor.caretEl.style.left = `${vx}px`;
-                    cursor.caretEl.style.top = `${vy}px`;
-                    cursor.caretEl.style.height = `${ch}px`;
+                        const cached = this.getCachedDocRect(task);
+                        const vx = caretRect ? caretRect.right : (cached.left - window.scrollX + 8);
+                        const vy = caretRect ? caretRect.top : (cached.top - window.scrollY + 4);
+                        const ch = caretRect ? Math.max(12, caretRect.height) : 18;
 
-                    cursor.x = vx + window.scrollX + 3;
-                    cursor.y = vy + window.scrollY + ch + 3;
+                        cursor.caretTargetVx = vx;
+                        cursor.caretTargetVy = vy;
+                        cursor.caretHeight = ch;
+                    }
+
+                    this.audio.keystroke();
                 }
 
-                this.audio.keystroke();
+                // Glide cursor & caret seamlessly across 120Hz intermediate frames
+                if (cursor.caretEl) {
+                    cursor.caretEl.style.transform = `translate3d(${cursor.caretTargetVx.toFixed(1)}px, ${cursor.caretTargetVy.toFixed(1)}px, 0)`;
+                    cursor.caretEl.style.height = `${cursor.caretHeight}px`;
+                }
+                const targetDocX = cursor.caretTargetVx + window.scrollX + 3;
+                const targetDocY = cursor.caretTargetVy + window.scrollY + cursor.caretHeight + 3;
+                const typeFollow = 1 - Math.exp(-26 * (rawDt / 1000));
+                cursor.x += (targetDocX - cursor.x) * typeFollow;
+                cursor.y += (targetDocY - cursor.y) * typeFollow;
 
                 if (charIdx >= total) {
                     for (const seg of task.segments) {
@@ -1342,13 +1313,28 @@
             }
         },
 
-        renderCursorsToScreen() {
+        renderCursorsToScreen(rawDt) {
             const sx = window.scrollX;
             const sy = window.scrollY;
+            const dtSec = Math.max(0.001, rawDt / 1000);
+
             for (const c of this.cursors) {
                 const vx = c.x - sx;
                 const vy = c.y - sy;
-                c.el.style.transform = `translate3d(${vx.toFixed(1)}px, ${vy.toFixed(1)}px, 0)`;
+                const dx = c.x - c.prevX;
+                c.prevX = c.x;
+                c.prevY = c.y;
+
+                // Subtle 120Hz aerodynamic arrow lean based on horizontal velocity
+                const targetTilt = Math.max(-12, Math.min(12, (dx / dtSec) * 0.012));
+                const tiltLerp = 1 - Math.exp(-16 * dtSec);
+                c.tilt += (targetTilt - c.tilt) * tiltLerp;
+
+                c.el.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0)`;
+                if (c.arrowEl) {
+                    const scale = c.state === 'dragging' || c.state === 'typing' ? 0.88 : 1;
+                    c.arrowEl.style.transform = `scale(${scale}) rotate(${c.tilt.toFixed(1)}deg)`;
+                }
             }
         },
 
@@ -1356,7 +1342,6 @@
             if (this.completed) return;
             this.completed = true;
             this.tourMode = false;
-            this.cancelTourScroll();
             this.audio.chord();
 
             for (const t of this.tasks) {
@@ -1366,34 +1351,36 @@
             this.restoreInlineOverrides();
             if (this.gridEl) this.gridEl.classList.remove('active');
 
-            const shouldReturnTop = wasAutoTour && this.returnToTopOnFinish && window.scrollY > 120;
+            const shouldReturnTop = wasAutoTour && this.returnToTopOnFinish && window.scrollY > 40;
 
             setTimeout(() => {
                 if (!this.active || !this.completed) return;
                 this.cursors.forEach((c) => {
                     c.el.style.opacity = '0';
                 });
+            }, 650);
 
-                if (shouldReturnTop) {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-
-                setTimeout(() => {
+            if (shouldReturnTop) {
+                this.returnStartTimer = setTimeout(() => {
+                    this.returnStartTimer = null;
                     if (!this.active || !this.completed) return;
-                    if (this.rafId) {
-                        cancelAnimationFrame(this.rafId);
-                        this.rafId = null;
-                    }
-                }, 400);
-            }, 950);
+                    this.cameraY = window.scrollY;
+                    this.cameraVy = 0;
+                    this.cameraReturning = true;
+                }, 700);
+            }
 
             if (this.returnToTopOnFinish) {
                 this.autoCloseTimer = setTimeout(() => {
                     this.autoCloseTimer = null;
-                    if (this.active && this.completed) {
-                        this.goLive();
-                    }
-                }, 2400);
+                    if (!this.active || !this.completed) return;
+                    if (this.hudEl) this.hudEl.classList.add('is-closing');
+                    setTimeout(() => {
+                        if (this.active && this.completed) {
+                            this.goLive();
+                        }
+                    }, 340);
+                }, 2200);
             }
 
             this.updateHud();
@@ -1417,7 +1404,7 @@
                         <div class="font-mono">
                             <span data-hud-title class="font-bold text-white">Swarm Rebuild</span>
                             <span data-hud-pct class="text-cyan-400 font-bold ml-1.5">0%</span>
-                            <span data-hud-cursors class="hidden sm:inline text-slate-500 ml-1">(6 Kursor)</span>
+                            <span data-hud-cursors class="hidden sm:inline text-slate-500 ml-1">(4 Kursor)</span>
                         </div>
                     </div>
 
