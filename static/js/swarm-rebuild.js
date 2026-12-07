@@ -528,7 +528,7 @@
                 let boxTaskForChildren = nearestParentBox;
                 const isRootSection =
                     tag === 'SECTION' ||
-                    (tag === 'DIV' && rect.width >= vw * 0.88 && rect.height >= vh * 0.72 && el.children.length >= 2);
+                    (tag === 'DIV' && el.parentElement && el.parentElement.tagName === 'MAIN' && rect.width >= vw * 0.85 && rect.height >= vh * 0.6);
 
                 if (!isRootSection && hasVisibleChrome(el, cs)) {
                     const parentKey = el.parentElement;
@@ -1190,7 +1190,14 @@
                 this.cursors.forEach((c) => {
                     c.el.style.opacity = '0';
                 });
-            }, 1400);
+                setTimeout(() => {
+                    if (!this.active || !this.completed) return;
+                    if (this.rafId) {
+                        cancelAnimationFrame(this.rafId);
+                        this.rafId = null;
+                    }
+                }, 320);
+            }, 1200);
 
             this.updateHud();
         },
