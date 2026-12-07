@@ -3,7 +3,8 @@
  * Inspirasikan oleh Swarm (Joel Califa) & Swarm Rebuild (Dhvanil Patel).
  * Mengubah halaman website menjadi kanvas blueprint lalu membangun ulang
  * elemen UI dan teks secara live menggunakan kawanan kursor multiplayer,
- * garis bantu Figma, dimensi bounding box, serta audio Web API.
+ * auto-scroll Tour otomatis saat membuka beranda, garis bantu Figma,
+ * dimensi bounding box, serta audio Web API.
  */
 (function () {
     'use strict';
@@ -22,34 +23,43 @@
     ];
 
     // =========================================================================
-    // 1. PROCEDURAL WEB AUDIO ENGINE
+    // 1. PROCEDURAL WEB AUDIO ENGINE (Gesture-safe for autoplay compatibility)
     // =========================================================================
     class SwarmAudio {
         constructor() {
             this.ctx = null;
             this.muted = false;
+            this.unlocked = false;
             this.lastKeyTime = 0;
             this.lastClickTime = 0;
             this.noteIndex = 0;
             this.scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
         }
 
-        ensureContext() {
-            if (this.muted) return null;
+        unlockFromGesture() {
+            if (this.muted) return;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
             if (!this.ctx) {
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (!AudioCtx) return null;
                 this.ctx = new AudioCtx();
             }
             if (this.ctx.state === 'suspended') {
-                this.ctx.resume().catch(() => {});
+                this.ctx.resume().then(() => {
+                    this.unlocked = true;
+                }).catch(() => {});
+            } else if (this.ctx.state === 'running') {
+                this.unlocked = true;
             }
+        }
+
+        getReadyContext() {
+            if (this.muted || !this.ctx || this.ctx.state !== 'running') return null;
             return this.ctx;
         }
 
         click(isRelease) {
-            const ctx = this.ensureContext();
-            if (!ctx || this.muted) return;
+            const ctx = this.getReadyContext();
+            if (!ctx) return;
             const now = ctx.currentTime;
             if (now - this.lastClickTime < 0.045) return;
             this.lastClickTime = now;
@@ -70,8 +80,8 @@
         }
 
         keystroke() {
-            const ctx = this.ensureContext();
-            if (!ctx || this.muted) return;
+            const ctx = this.getReadyContext();
+            if (!ctx) return;
             const now = ctx.currentTime;
             if (now - this.lastKeyTime < 0.048) return;
             this.lastKeyTime = now;
@@ -92,7 +102,7 @@
             filter.Q.value = 1.6;
 
             const gain = ctx.createGain();
-            gain.gain.setValueAtTime(0.026, now);
+            gain.gain.setValueAtTime(0.024, now);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
 
             noise.connect(filter);
@@ -102,8 +112,8 @@
         }
 
         chime() {
-            const ctx = this.ensureContext();
-            if (!ctx || this.muted) return;
+            const ctx = this.getReadyContext();
+            if (!ctx) return;
             const now = ctx.currentTime;
             const freq = this.scale[this.noteIndex % this.scale.length];
             this.noteIndex++;
@@ -124,8 +134,8 @@
         }
 
         chord() {
-            const ctx = this.ensureContext();
-            if (!ctx || this.muted) return;
+            const ctx = this.getReadyContext();
+            if (!ctx) return;
             const now = ctx.currentTime;
             const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
             notes.forEach((freq, idx) => {
@@ -136,7 +146,7 @@
                 osc.frequency.setValueAtTime(freq, start);
 
                 gain.gain.setValueAtTime(0.001, start);
-                gain.gain.linearRampToValueAtTime(0.026, start + 0.04);
+                gain.gain.linearRampToValueAtTime(0.025, start + 0.04);
                 gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.9);
 
                 osc.connect(gain);
@@ -152,10 +162,15 @@
     // =========================================================================
     function parseAlpha(colorStr) {
         if (!colorStr || colorStr === 'transparent') return 0;
+        const slashMatch = colorStr.match(/\/\s*([\d.]+%?)\s*\)/);
+        if (slashMatch) {
+            const raw = slashMatch[1];
+            return raw.endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw);
+        }
         const match = colorStr.match(/rgba?\(([^)]+)\)/);
         if (!match) return 1;
         const parts = match[1].split(',').map((s) => parseFloat(s.trim()));
-        if (parts.length < 4) return 1;
+        if (parts.length < 4 || Number.isNaN(parts[3])) return 1;
         return parts[3];
     }
 
@@ -205,8 +220,9 @@
     const SwarmController = {
         active: false,
         completed: false,
-        speed: 1,
+        speed: 2,
         tourMode: false,
+        returnToTopOnFinish: false,
         audio: new SwarmAudio(),
         tasks: [],
         cursors: [],
@@ -217,20 +233,45 @@
         hudRefs: null,
         fabEl: null,
         rafId: null,
+        scrollAnimRaf: null,
+        tourPauseTimer: null,
         lastFrameTime: 0,
         lastScrollY: 0,
         scrollBurstCooldown: 0,
         tourScrolling: false,
-        tourScrollTimer: null,
+        tourPendingScroll: false,
+        autoCloseTimer: null,
         doneCount: 0,
 
         init() {
             this.injectLauncherAndTriggers();
-            this.bindShortcuts();
+            this.bindShortcutsAndGestures();
 
             const params = new URLSearchParams(window.location.search);
-            if (params.get('swarm') === '1') {
-                setTimeout(() => this.start(), 350);
+            const isHome = window.location.pathname === '/' || window.location.pathname === '';
+            const forceSwarm = params.get('swarm') === '1';
+
+            // Auto-start automatically with self-scrolling Tour on homepage or ?swarm=1
+            if (isHome || forceSwarm) {
+                const launchAuto = () => {
+                    // Brief pause so Tailwind CDN finishes computing styles before DOM blueprint scan
+                    setTimeout(() => {
+                        if (!this.active) {
+                            window.scrollTo(0, 0);
+                            this.start({
+                                autoTour: true,
+                                speed: 2,
+                                returnToTopOnFinish: true
+                            });
+                        }
+                    }, 220);
+                };
+
+                if (document.readyState === 'complete') {
+                    launchAuto();
+                } else {
+                    window.addEventListener('load', launchAuto, { once: true });
+                }
             }
         },
 
@@ -247,24 +288,48 @@
                 <span>Swarm Rebuild</span>
                 <span class="hidden md:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-400 group-hover:bg-indigo-500 group-hover:text-white">Alt+Shift+S</span>
             `;
-            fab.addEventListener('click', () => this.toggle());
+            fab.addEventListener('click', () => {
+                this.audio.unlockFromGesture();
+                this.toggle();
+            });
             document.body.appendChild(fab);
             this.fabEl = fab;
 
             document.querySelectorAll('[data-swarm-trigger]').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.preventDefault();
+                    this.audio.unlockFromGesture();
                     const mobileMenu = document.getElementById('mobile-menu');
                     if (mobileMenu && !mobileMenu.classList.contains('hidden')) {
                         mobileMenu.classList.add('hidden');
                     }
-                    this.start();
+                    window.scrollTo(0, 0);
+                    this.start({ autoTour: true, speed: this.speed, returnToTopOnFinish: true });
                 });
             });
         },
 
-        bindShortcuts() {
+        bindShortcutsAndGestures() {
+            const unlockOnce = () => {
+                this.audio.unlockFromGesture();
+            };
+            window.addEventListener('pointerdown', unlockOnce, { passive: true });
+            window.addEventListener('touchstart', unlockOnce, { passive: true });
+
+            // Pause auto-scroll Tour politely if user manually wheels or swipes
+            const onUserManualScroll = () => {
+                if (this.active && !this.completed && (this.tourMode || this.tourScrolling)) {
+                    this.cancelTourScroll();
+                    this.tourMode = false;
+                    this.returnToTopOnFinish = false;
+                    this.updateHud();
+                }
+            };
+            window.addEventListener('wheel', onUserManualScroll, { passive: true });
+            window.addEventListener('touchmove', onUserManualScroll, { passive: true });
+
             window.addEventListener('keydown', (e) => {
+                this.audio.unlockFromGesture();
                 if (e.altKey && e.shiftKey && e.code === 'KeyS') {
                     e.preventDefault();
                     this.toggle();
@@ -293,11 +358,11 @@
             if (this.active) {
                 this.goLive();
             } else {
-                this.start();
+                this.start({ autoTour: true, speed: this.speed, returnToTopOnFinish: true });
             }
         },
 
-        start() {
+        start(options = {}) {
             if (this.active) {
                 this.cleanupDOMState();
             }
@@ -305,7 +370,11 @@
             this.active = true;
             this.completed = false;
             this.doneCount = 0;
+            this.tourMode = Boolean(options.autoTour);
+            this.speed = options.speed || this.speed || 2;
+            this.returnToTopOnFinish = Boolean(options.returnToTopOnFinish);
             this.tourScrolling = false;
+            this.tourPendingScroll = false;
             this.audio.noteIndex = 0;
             this.lastScrollY = window.scrollY;
 
@@ -316,7 +385,6 @@
             this.spawnInitialCursors(6);
             this.renderHud();
 
-            this.audio.ensureContext();
             this.audio.click(false);
 
             this.lastFrameTime = performance.now();
@@ -324,26 +392,28 @@
         },
 
         replay() {
+            this.audio.unlockFromGesture();
             const keepSpeed = this.speed;
-            const keepTour = this.tourMode;
             const keepMuted = this.audio.muted;
             this.cleanupDOMState();
-            window.scrollTo({ top: 0, behavior: 'auto' });
-            this.speed = keepSpeed;
-            this.tourMode = keepTour;
+            window.scrollTo(0, 0);
             this.audio.muted = keepMuted;
-            setTimeout(() => this.start(), 60);
+            setTimeout(() => {
+                this.start({ autoTour: true, speed: keepSpeed, returnToTopOnFinish: true });
+            }, 60);
         },
 
         goLive() {
             if (!this.active && !this.overrides.length) return;
             this.active = false;
             this.tourMode = false;
+            this.returnToTopOnFinish = false;
             this.cleanupDOMState();
             if (this.fabEl) this.fabEl.style.display = '';
         },
 
         setSpeed(s) {
+            this.audio.unlockFromGesture();
             this.speed = s;
             this.audio.click(false);
             this.updateHud();
@@ -351,17 +421,21 @@
 
         toggleMute() {
             this.audio.muted = !this.audio.muted;
-            if (!this.audio.muted) this.audio.click(false);
+            if (!this.audio.muted) {
+                this.audio.unlockFromGesture();
+                this.audio.click(false);
+            }
             this.updateHud();
         },
 
         toggleTour() {
+            this.audio.unlockFromGesture();
             this.tourMode = !this.tourMode;
             this.audio.click(false);
-            this.updateHud();
-            if (this.tourMode && !this.completed) {
-                this.maybeAdvanceTour();
+            if (!this.tourMode) {
+                this.cancelTourScroll();
             }
+            this.updateHud();
         },
 
         // ---------------------------------------------------------------------
@@ -411,15 +485,29 @@
             this.overrides = [];
         },
 
+        cancelTourScroll() {
+            if (this.scrollAnimRaf) {
+                cancelAnimationFrame(this.scrollAnimRaf);
+                this.scrollAnimRaf = null;
+            }
+            if (this.tourPauseTimer) {
+                clearTimeout(this.tourPauseTimer);
+                this.tourPauseTimer = null;
+            }
+            if (this.autoCloseTimer) {
+                clearTimeout(this.autoCloseTimer);
+                this.autoCloseTimer = null;
+            }
+            this.tourScrolling = false;
+            this.tourPendingScroll = false;
+        },
+
         cleanupDOMState() {
             if (this.rafId) {
                 cancelAnimationFrame(this.rafId);
                 this.rafId = null;
             }
-            if (this.tourScrollTimer) {
-                clearTimeout(this.tourScrollTimer);
-                this.tourScrollTimer = null;
-            }
+            this.cancelTourScroll();
             this.restoreInlineOverrides();
             this.tasks = [];
             this.cursors = [];
@@ -638,7 +726,6 @@
 
             roots.forEach((root) => walk(root, null));
 
-            // Lock container dimensions before clearing text so layout does not collapse
             const lockedEls = new Set();
             for (const lc of lockCandidates) {
                 if (lockedEls.has(lc.el)) continue;
@@ -741,8 +828,6 @@
                 dragDuration: 320,
                 ghostEl: null,
                 dimBadgeEl: null,
-                dragFromX: 0,
-                dragFromY: 0,
                 charProgress: 0,
                 caretEl: null
             });
@@ -790,8 +875,8 @@
         findNextTask(cursor) {
             const sy = window.scrollY;
             const vh = window.innerHeight;
-            const viewTop = sy - 80;
-            const viewBottom = sy + vh + 180;
+            const viewTop = sy - 100;
+            const viewBottom = sy + vh + 140;
 
             let best = null;
             let bestScore = Infinity;
@@ -814,7 +899,7 @@
         },
 
         sweepOffscreenAboveTasks() {
-            const cutoff = window.scrollY - 260;
+            const cutoff = window.scrollY - 100;
             let sweptAny = false;
             for (const t of this.tasks) {
                 if (t.assigned || t.done || !this.isTaskUnlocked(t)) continue;
@@ -860,6 +945,44 @@
             }, 360);
         },
 
+        smoothScrollTo(targetY, durationMs, onDone) {
+            const startY = window.scrollY;
+            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            const clampedTarget = Math.min(maxY, Math.max(0, targetY));
+            const delta = clampedTarget - startY;
+
+            if (Math.abs(delta) < 4) {
+                this.tourScrolling = false;
+                if (onDone) onDone(false);
+                return;
+            }
+
+            const startTime = performance.now();
+            this.tourScrolling = true;
+
+            const step = (now) => {
+                if (!this.active || !this.tourMode) {
+                    this.tourScrolling = false;
+                    this.scrollAnimRaf = null;
+                    return;
+                }
+                const elapsed = now - startTime;
+                const t = Math.min(1, elapsed / durationMs);
+                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+                window.scrollTo(0, startY + delta * ease);
+
+                if (t < 1) {
+                    this.scrollAnimRaf = requestAnimationFrame(step);
+                } else {
+                    this.tourScrolling = false;
+                    this.scrollAnimRaf = null;
+                    if (onDone) onDone(true);
+                }
+            };
+
+            this.scrollAnimRaf = requestAnimationFrame(step);
+        },
+
         loop(now) {
             if (!this.active) return;
 
@@ -877,14 +1000,73 @@
 
             if (this.doneCount >= this.tasks.length && this.tasks.length > 0) {
                 if (!this.completed) {
-                    this.handleComplete();
+                    this.handleComplete(this.tourMode);
                 }
-            } else if (this.tourMode && activeWorking === 0 && !this.tourScrolling) {
-                this.maybeAdvanceTour();
+            } else if (this.tourMode && activeWorking === 0 && !this.tourScrolling && !this.tourPendingScroll) {
+                this.scheduleNextTourScroll();
             }
 
             this.renderCursorsToScreen();
             this.rafId = requestAnimationFrame((t) => this.loop(t));
+        },
+
+        scheduleNextTourScroll() {
+            if (!this.tourMode || this.tourScrolling || this.tourPendingScroll || this.completed) return;
+            this.tourPendingScroll = true;
+
+            // Brief pause to admire the newly constructed viewport section before scrolling
+            const pauseMs = Math.max(150, Math.round(420 / this.speed));
+            this.tourPauseTimer = setTimeout(() => {
+                this.tourPauseTimer = null;
+                this.tourPendingScroll = false;
+                if (this.active && this.tourMode && !this.completed) {
+                    this.maybeAdvanceTour();
+                }
+            }, pauseMs);
+        },
+
+        maybeAdvanceTour() {
+            if (!this.tourMode || this.tourScrolling || this.completed) return;
+
+            const curScroll = window.scrollY;
+            const vh = window.innerHeight;
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+
+            let nextBelow = null;
+            for (const t of this.tasks) {
+                if (!t.done && this.isTaskUnlocked(t)) {
+                    const lr = this.getLiveDocRect(t);
+                    if (lr.top > curScroll + vh * 0.45) {
+                        nextBelow = lr.top;
+                        break;
+                    }
+                }
+            }
+
+            if (nextBelow !== null && curScroll < maxScroll - 4) {
+                const rawTarget = Math.max(curScroll + vh * 0.56, nextBelow - vh * 0.24);
+                const clamped = Math.min(maxScroll, rawTarget);
+                const scrollDuration = Math.max(360, Math.round(760 / Math.max(1, this.speed * 0.75)));
+                this.smoothScrollTo(clamped, scrollDuration, (moved) => {
+                    if (!moved && !this.completed) {
+                        for (const t of this.tasks) {
+                            if (!t.done) this.completeTaskSilently(t);
+                        }
+                        this.handleComplete(true);
+                    }
+                });
+            } else if (curScroll >= maxScroll - 4 && nextBelow === null) {
+                for (const t of this.tasks) {
+                    if (!t.done) this.completeTaskSilently(t);
+                }
+                this.handleComplete(true);
+            } else {
+                // Straggler unlocked tasks offscreen
+                for (const t of this.tasks) {
+                    if (!t.done) this.completeTaskSilently(t);
+                }
+                this.handleComplete(true);
+            }
         },
 
         stepCursor(cursor, dt) {
@@ -916,8 +1098,8 @@
                     const seed = cursor.spec.name.charCodeAt(0);
                     const idleTargetX = window.scrollX + window.innerWidth * 0.5 + Math.cos(performance.now() * 0.001 + seed) * 140;
                     const idleTargetY = window.scrollY + window.innerHeight * 0.45 + Math.sin(performance.now() * 0.0013 + seed) * 90;
-                    cursor.x += (idleTargetX - cursor.x) * 0.04;
-                    cursor.y += (idleTargetY - cursor.y) * 0.04;
+                    cursor.x += (idleTargetX - cursor.x) * 0.045;
+                    cursor.y += (idleTargetY - cursor.y) * 0.045;
                 }
                 return;
             }
@@ -1140,42 +1322,11 @@
             }
         },
 
-        maybeAdvanceTour() {
-            if (!this.tourMode || this.tourScrolling || this.completed) return;
-
-            const curScroll = window.scrollY;
-            const vh = window.innerHeight;
-            let nextBelow = null;
-            for (const t of this.tasks) {
-                if (!t.done && this.isTaskUnlocked(t)) {
-                    const lr = this.getLiveDocRect(t);
-                    if (lr.top > curScroll + vh * 0.72) {
-                        nextBelow = lr.top;
-                        break;
-                    }
-                }
-            }
-
-            if (nextBelow !== null) {
-                this.tourScrolling = true;
-                const targetScroll = Math.max(curScroll + vh * 0.52, nextBelow - vh * 0.28);
-                window.scrollTo({ top: targetScroll, behavior: 'smooth' });
-                this.tourScrollTimer = setTimeout(() => {
-                    this.tourScrolling = false;
-                    this.tourScrollTimer = null;
-                }, Math.round(780 / this.speed));
-            } else {
-                for (const t of this.tasks) {
-                    if (!t.done) this.completeTaskSilently(t);
-                }
-                this.handleComplete();
-            }
-        },
-
-        handleComplete() {
+        handleComplete(wasAutoTour) {
             if (this.completed) return;
             this.completed = true;
             this.tourMode = false;
+            this.cancelTourScroll();
             this.audio.chord();
 
             for (const t of this.tasks) {
@@ -1185,19 +1336,35 @@
             this.restoreInlineOverrides();
             if (this.gridEl) this.gridEl.classList.remove('active');
 
+            const shouldReturnTop = wasAutoTour && this.returnToTopOnFinish && window.scrollY > 120;
+
             setTimeout(() => {
                 if (!this.active || !this.completed) return;
                 this.cursors.forEach((c) => {
                     c.el.style.opacity = '0';
                 });
+
+                if (shouldReturnTop) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+
                 setTimeout(() => {
                     if (!this.active || !this.completed) return;
                     if (this.rafId) {
                         cancelAnimationFrame(this.rafId);
                         this.rafId = null;
                     }
-                }, 320);
-            }, 1200);
+                }, 400);
+            }, 950);
+
+            if (this.returnToTopOnFinish) {
+                this.autoCloseTimer = setTimeout(() => {
+                    this.autoCloseTimer = null;
+                    if (this.active && this.completed) {
+                        this.goLive();
+                    }
+                }, 2400);
+            }
 
             this.updateHud();
         },
@@ -1249,7 +1416,7 @@
                             ↻ Ulangi
                         </button>
 
-                        <button type="button" data-swarm-live="1" title="Kembali ke Mode Live (Esc)"
+                        <button type="button" data-swarm-live="1" title="Tutup Bar & Mode Live (Esc)"
                             class="px-3 py-1.5 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.35)] transition-all">
                             ⚡ Live
                         </button>
