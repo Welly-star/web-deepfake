@@ -8,6 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Swarm Rebuild Built-In Extension CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/swarm-rebuild.css') }}">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -49,14 +51,24 @@
                     </div>
                 </div>
 
-                <!-- Live Indicator Pill -->
-                <div class="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-800 text-[11px] font-mono text-slate-400">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>ResNet-50 Transfer Learning Active</span>
+                <!-- Live Indicator & Swarm Trigger -->
+                <div class="hidden sm:flex items-center gap-2.5">
+                    <button type="button" data-swarm-trigger="1" class="swarm-nav-trigger inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 hover:bg-indigo-600 border border-indigo-500/35 hover:border-indigo-400 text-[11px] font-mono font-semibold text-indigo-300 hover:text-white transition-all shadow-[0_0_12px_rgba(99,102,241,0.2)]" title="Bangun ulang halaman dengan kursor Swarm Rebuild (Alt+Shift+S)">
+                        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87c.48 0 .72-.58.38-.92L6.35 2.85a.5.5 0 0 0-.85.36Z"/></svg>
+                        <span>Swarm Rebuild</span>
+                    </button>
+                    <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-800 text-[11px] font-mono text-slate-400">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>ResNet-50 Transfer Learning Active</span>
+                    </div>
                 </div>
 
-                <!-- Mobile Menu Button -->
-                <div class="-mr-2 flex md:hidden">
+                <!-- Mobile Swarm & Menu Buttons -->
+                <div class="-mr-2 flex items-center gap-2 md:hidden">
+                    <button type="button" data-swarm-trigger="1" class="swarm-nav-trigger sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-[11px] font-mono font-bold text-cyan-300">
+                        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87c.48 0 .72-.58.38-.92L6.35 2.85a.5.5 0 0 0-.85.36Z"/></svg>
+                        <span>Swarm</span>
+                    </button>
                     <button type="button" onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" class="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-900 border border-slate-800 focus:outline-none">
                         <svg class="block h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -72,6 +84,10 @@
                 <a href="{{ url_for('index') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {% if request.endpoint == 'index' %}bg-indigo-600 text-white{% else %}text-slate-400 hover:text-white{% endif %}">Beranda</a>
                 <a href="{{ url_for('detect') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {% if request.endpoint == 'detect' %}bg-indigo-600 text-white{% else %}text-slate-400 hover:text-white{% endif %}">Uji Forensik</a>
                 <a href="{{ url_for('history') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {% if request.endpoint == 'history' %}bg-indigo-600 text-white{% else %}text-slate-400 hover:text-white{% endif %}">Riwayat Arsip</a>
+                <button type="button" data-swarm-trigger="1" class="swarm-nav-trigger w-full text-left flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-cyan-300 hover:bg-indigo-600/20">
+                    <svg class="w-4 h-4 text-cyan-400" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87c.48 0 .72-.58.38-.92L6.35 2.85a.5.5 0 0 0-.85.36Z"/></svg>
+                    <span>Swarm Rebuild Animation</span>
+                </button>
             </div>
         </div>
     </nav>
@@ -99,5 +115,6 @@
     </footer>
     
     {% block scripts %}{% endblock %}
+    <script src="{{ url_for('static', filename='js/swarm-rebuild.js') }}" defer></script>
 </body>
 </html>

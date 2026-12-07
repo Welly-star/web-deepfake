@@ -1,0 +1,230 @@
+/* ==========================================================================
+   SWARM REBUILD EXTENSION ENGINE - STYLESHEET
+   Visual design-tool choreography: Figma cursors, crosshairs, snapping guides
+   ========================================================================== */
+
+#swarm-drafting-grid {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background-color: rgba(5, 8, 17, 0.72);
+    background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+        linear-gradient(to right, rgba(99, 102, 241, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.1) 1px, transparent 1px);
+    background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+#swarm-drafting-grid.active {
+    opacity: 1;
+}
+
+#swarm-stage {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9990;
+    overflow: hidden;
+    contain: layout style;
+}
+
+/* Ghost bounding box dragged out by crosshair cursors */
+.swarm-ghost-box {
+    position: fixed;
+    pointer-events: none;
+    border: 1.5px dashed var(--swarm-color, #38bdf8);
+    background: var(--swarm-fill, rgba(56, 189, 248, 0.07));
+    box-shadow: 0 0 22px var(--swarm-glow, rgba(56, 189, 248, 0.18));
+    box-sizing: border-box;
+    will-change: left, top, width, height;
+}
+
+.swarm-ghost-box.is-media {
+    background-image:
+        linear-gradient(to top right, transparent calc(50% - 0.75px), var(--swarm-fill-strong, rgba(56, 189, 248, 0.25)) 50%, transparent calc(50% + 0.75px)),
+        linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--swarm-fill-strong, rgba(56, 189, 248, 0.25)) 50%, transparent calc(50% + 0.75px));
+}
+
+.swarm-handle {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background: #0f172a;
+    border: 1.5px solid var(--swarm-color, #38bdf8);
+    border-radius: 1.5px;
+}
+.swarm-handle.tl { top: -4px; left: -4px; }
+.swarm-handle.tr { top: -4px; right: -4px; }
+.swarm-handle.bl { bottom: -4px; left: -4px; }
+.swarm-handle.br { bottom: -4px; right: -4px; }
+
+.swarm-dim-badge {
+    position: absolute;
+    bottom: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--swarm-color, #38bdf8);
+    color: #020617;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* Figma snapping alignment guides */
+.swarm-guide-h,
+.swarm-guide-v {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9989;
+    animation: swarmGuideFlash 0.34s ease-out forwards;
+}
+
+.swarm-guide-h {
+    left: 0;
+    width: 100vw;
+    height: 1px;
+    border-top: 1px dashed rgba(244, 63, 94, 0.65);
+}
+
+.swarm-guide-v {
+    top: 0;
+    height: 100vh;
+    width: 1px;
+    border-left: 1px dashed rgba(56, 189, 248, 0.6);
+}
+
+@keyframes swarmGuideFlash {
+    0% { opacity: 0; }
+    25% { opacity: 0.95; }
+    100% { opacity: 0; }
+}
+
+/* Blinking typing caret */
+.swarm-caret {
+    position: fixed;
+    width: 2px;
+    background: var(--swarm-color, #38bdf8);
+    box-shadow: 0 0 10px var(--swarm-color, #38bdf8);
+    border-radius: 1px;
+    pointer-events: none;
+    z-index: 9992;
+    animation: swarmCaretBlink 0.5s steps(2) infinite;
+}
+
+@keyframes swarmCaretBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.15; }
+}
+
+/* Opacity-only reveal fade (safe for sticky navbars and fixed contexts) */
+@keyframes swarmRevealOpacity {
+    0% { opacity: 0.08; }
+    100% { opacity: 1; }
+}
+
+.swarm-revealed-fade {
+    animation: swarmRevealOpacity 0.18s ease-out;
+}
+
+/* Multiplayer cursor */
+.swarm-cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 9995;
+    will-change: transform;
+    display: flex;
+    align-items: flex-start;
+    transition: opacity 0.25s ease;
+}
+
+.swarm-cursor-arrow {
+    width: 20px;
+    height: 20px;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+    transform-origin: 2px 2px;
+    transition: transform 0.12s ease;
+}
+
+.swarm-cursor.is-pressing .swarm-cursor-arrow {
+    transform: scale(0.84);
+}
+
+.swarm-cursor-tag {
+    margin-left: 2px;
+    margin-top: 14px;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #020617;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.swarm-cursor-tool {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(2, 6, 23, 0.2);
+}
+
+/* Floating Swarm Control HUD */
+#swarm-hud {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 99999;
+    width: calc(100% - 1.5rem);
+    max-width: 680px;
+    pointer-events: auto;
+    animation: swarmHudSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes swarmHudSlideUp {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 18px);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
+
+/* Floating launcher pill (desktop bottom-right) */
+#swarm-launcher-fab {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 99980;
+    pointer-events: auto;
+}
+
+@media print {
+    #swarm-drafting-grid,
+    #swarm-stage,
+    #swarm-hud,
+    #swarm-launcher-fab,
+    .swarm-nav-trigger {
+        display: none !important;
+    }
+}
