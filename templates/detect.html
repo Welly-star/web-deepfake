@@ -241,6 +241,70 @@
         }
     });
 
+    function savePreviewToSession(imgElement, rawName) {
+        try {
+            const maxDim = 640;
+            let w = imgElement.naturalWidth || imgElement.width || 0;
+            let h = imgElement.naturalHeight || imgElement.height || 0;
+            if (!w || !h) return;
+            const scale = Math.min(1, maxDim / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            sessionStorage.setItem('deepfake_last_preview', JSON.stringify({
+                name: rawName || '',
+                src: dataUrl,
+                ts: Date.now()
+            }));
+        } catch (err) {
+            // Abaikan jika sessionStorage penuh atau diblokir browser
+        }
+    }
+
+    function maybeCompressLargeMobileUpload(file, imgElement, callback) {
+        // Vercel Serverless memiliki batas payload ~4.5 MB; perkecil otomatis bila file kamera HP terlalu besar
+        if (file.size <= 3.5 * 1024 * 1024) {
+            callback();
+            return;
+        }
+        try {
+            const maxDim = 1600;
+            let w = imgElement.naturalWidth || imgElement.width || 0;
+            let h = imgElement.naturalHeight || imgElement.height || 0;
+            if (!w || !h) {
+                callback();
+                return;
+            }
+            const scale = Math.min(1, maxDim / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                callback();
+                return;
+            }
+            ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+                if (blob && blob.size < file.size) {
+                    const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
+                    const compressed = new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+                    const dt = new DataTransfer();
+                    dt.items.add(compressed);
+                    fileInput.files = dt.files;
+                    fileSize.textContent = `${(compressed.size / (1024 * 1024)).toFixed(2)} MB`;
+                }
+                callback();
+            }, 'image/jpeg', 0.88);
+        } catch (err) {
+            callback();
+        }
+    }
+
     function handleFiles(file) {
         const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
         if (file.size > 10 * 1024 * 1024) {
@@ -260,6 +324,8 @@
             const img = new Image();
             img.onload = function() {
                 fileDim.textContent = `${this.width} x ${this.height} px`;
+                savePreviewToSession(this, file.name);
+                maybeCompressLargeMobileUpload(file, this, function() {});
             };
             img.src = imgSrc;
 
@@ -330,6 +396,7 @@
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
         canvas.toBlob(blob => {
+            if (!blob) return;
             const file = new File([blob], "selfie_capture.jpg", { type: "image/jpeg" });
             const dataTransfer = new DataTransfer();
             dataTransfer.items.add(file);
@@ -337,7 +404,7 @@
             
             switchInputMode('file');
             handleFiles(file);
-        }, 'image/jpeg', 0.95);
+        }, 'image/jpeg', 0.92);
     }
 
     function addLog(msg, isHighlight = false) {
@@ -348,8 +415,18 @@
         if (terminalLogs.children.length > 5) terminalLogs.removeChild(terminalLogs.firstElementChild);
     }
 
+    let isSubmitting = false;
     form.addEventListener('submit', function(e) {
         e.preventDefault();
+        if (isSubmitting) return;
+        if (!fileInput.files || fileInput.files.length === 0) {
+            alert('Pilih atau ambil foto terlebih dahulu sebelum menjalankan diagnosa.');
+            return;
+        }
+        isSubmitting = true;
+        if (previewImg && previewImg.complete && previewImg.naturalWidth > 0) {
+            savePreviewToSession(previewImg, fileName.textContent || '');
+        }
         document.getElementById('file-container').classList.add('hidden');
         fileDetails.classList.add('hidden');
         actionArea.classList.add('hidden');

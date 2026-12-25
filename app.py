@@ -1,4 +1,6 @@
 import os
+import io
+import base64
 import sqlite3
 import json
 import urllib.parse
@@ -93,6 +95,55 @@ def init_db():
 
 init_db()
 
+def build_safe_upload_filename(raw_filename):
+    """Membuat nama file upload unik dengan ekstensi valid meski nama asli mengandung emoji/non-ASCII."""
+    stem_raw, ext_raw = os.path.splitext(raw_filename or '')
+    ext = ext_raw.lower()
+    if ext not in {'.jpg', '.jpeg', '.png', '.webp'}:
+        ext = '.jpg'
+    stem = secure_filename(stem_raw).strip('._') or 'upload_image'
+    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    return f"{timestamp_str}_{stem[:60]}{ext}"
+
+def encode_image_data_url(filepath, max_dim=720, quality=84):
+    """Mengonversi foto ke Data URI JPEG (auto-orient EXIF) agar tetap tampil di Vercel Serverless."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(filepath) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info):
+                rgba = img.convert('RGBA')
+                bg = Image.new('RGB', rgba.size, (7, 11, 20))
+                bg.paste(rgba, mask=rgba.split()[-1])
+                img = bg
+            elif img.mode != 'RGB':
+                img = img.convert('RGB')
+            resample = getattr(Image, 'Resampling', Image).LANCZOS
+            img.thumbnail((max_dim, max_dim), resample)
+            buf = io.BytesIO()
+            img.save(buf, format='JPEG', quality=quality, optimize=True)
+            encoded = base64.b64encode(buf.getvalue()).decode('ascii')
+            return f"data:image/jpeg;base64,{encoded}"
+    except Exception:
+        try:
+            if os.path.getsize(filepath) <= 1_500_000:
+                ext = os.path.splitext(filepath)[1].lower()
+                mime = 'image/png' if ext == '.png' else ('image/webp' if ext == '.webp' else 'image/jpeg')
+                with open(filepath, 'rb') as f:
+                    return f"data:{mime};base64,{base64.b64encode(f.read()).decode('ascii')}"
+        except Exception:
+            pass
+    return ''
+
+def resolve_record_image(filename, details=None, prefer_thumb=False):
+    """Mengembalikan Data URI persisten jika tersedia, atau fallback URL statis."""
+    if isinstance(details, dict):
+        if prefer_thumb and details.get('thumb_data'):
+            return details['thumb_data']
+        if details.get('image_data'):
+            return details['image_data']
+    return url_for('serve_uploaded_file', filename=filename)
+
 @app.route('/static/uploads/<path:filename>')
 def serve_uploaded_file(filename):
     """Menyajikan file upload baik di lokal maupun di Vercel (/tmp/uploads)."""
@@ -103,6 +154,8 @@ def allowed_file(filename):
 
 @app.errorhandler(404)
 def handle_404(e):
+    if request.path.startswith('/static/') or request.path.startswith('/api/'):
+        return ('', 404)
     return redirect(url_for('index'))
 
 @app.route('/')
@@ -136,14 +189,18 @@ def detect():
             return redirect(request.url)
         
         if file and allowed_file(file.filename):
-            filename = secure_filename(file.filename)
-            timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-            unique_filename = f"{timestamp_str}_{filename}"
+            unique_filename = build_safe_upload_filename(file.filename)
             filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_filename)
             file.save(filepath)
             
             # Analisis Forensik Multi-Faktor ResNet-50
             forensic_data = analyze_image_forensics(filepath)
+            image_data = encode_image_data_url(filepath, max_dim=720, quality=84)
+            thumb_data = encode_image_data_url(filepath, max_dim=160, quality=72)
+            if image_data:
+                forensic_data['image_data'] = image_data
+            if thumb_data:
+                forensic_data['thumb_data'] = thumb_data
             result = forensic_data['verdict']
             confidence = forensic_data['confidence']
             details_json = json.dumps(forensic_data)
@@ -220,9 +277,12 @@ def result(id):
             skin_texture
         )
     
+    image_src = resolve_record_image(record['filename'], details, prefer_thumb=False)
+
     return render_template(
         'result.html',
         record=record,
+        image_src=image_src,
         real_prob=real_prob,
         fake_prob=fake_prob,
         skin_texture=skin_texture,
@@ -255,7 +315,18 @@ def history():
             cursor.execute("SELECT * FROM history WHERE result='REAL' ORDER BY id DESC")
         else:
             cursor.execute("SELECT * FROM history ORDER BY id DESC")
-        records = cursor.fetchall()
+        raw_records = cursor.fetchall()
+        records = []
+        for row in raw_records:
+            item = dict(row)
+            row_details = {}
+            try:
+                if item.get('details'):
+                    row_details = json.loads(item['details'])
+            except Exception:
+                pass
+            item['image_src'] = resolve_record_image(item['filename'], row_details, prefer_thumb=True)
+            records.append(item)
         
         # Hitung Statistik KPI
         cursor.execute("SELECT COUNT(*), AVG(confidence) FROM history")
